@@ -49,7 +49,7 @@
     }).join("");
     return `<div class="gb" style="--gbc:${st.c}" data-u="${g.unit}" data-k="${st.k}">
       <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><div class="gt">Unit ${g.unit} · ${esc(tenUnit(g.unit))}</div>${g.tb != null ? `<span class="sc" style="color:${color(g.tb)}">${so(g.tb)}</span>` : ""}</div>
-      <div class="gm"><span class="gbp gb-${st.k}">${st.t}</span></div><div>${chips}</div></div>`;
+      <div class="gm">${g.nhom ? `<span class="gbp" style="background:#ede9fe;color:#5b21b6">👥 Nhóm ${g.nhom}</span>` : ""}<span class="gbp gb-${st.k}">${st.t}</span></div><div>${chips}</div></div>`;
   }
   const _hsHome = hsHome;
   hsHome = function () {
@@ -110,9 +110,16 @@
       <div class="tbox"><div class="eyebrow">🟢 Mở bài</div>
         <div class="row"><label class="f grow">Ngày<input type="date" id="gSd" value="${toD(st)}"></label><label class="f grow">Giờ<select id="gSh">${GIO.map(h => `<option ${h === toH(st) ? "selected" : ""}>${h}</option>`).join("")}</select></label></div>
         <div><button class="tg" data-sn="now">Ngay bây giờ</button><button class="tg" data-sn="0">Hôm nay</button><button class="tg" data-sn="1">Ngày mai</button></div></div>
-      <div class="tbox"><div class="eyebrow">🔴 Đóng bài (hạn nộp)</div>
+      <div class="tbox" id="gEbox"><div class="eyebrow">🔴 Đóng bài (hạn nộp)</div>
         <div class="row"><label class="f grow">Ngày<input type="date" id="gEd" value="${toD(en)}"></label><label class="f grow">Giờ<select id="gEh">${GIO.map(h => `<option ${h === toH(en) ? "selected" : ""}>${h}</option>`).join("")}</select></label></div>
         <div><span class="hint">Sau ngày mở: </span>${[["1 ngày", 1], ["3 ngày", 3], ["1 tuần", 7], ["2 tuần", 14]].map(([t, d]) => `<button class="tg" data-d="${d}">${t}</button>`).join("")}</div></div>
+      <div class="tbox"><div class="eyebrow">👥 Chia nhóm theo STT (đỡ nghẽn AI)</div>
+        <div id="gN">${[1, 2, 3, 4].map(n => `<button class="tg ${n === 1 ? "on" : ""}" data-n="${n}">${n === 1 ? "Cả lớp cùng giờ" : n + " nhóm"}</button>`).join("")}</div>
+        <div id="gNbox" style="display:none" class="stack">
+          <div><span class="hint">Mỗi nhóm làm trong: </span>${[[30, "30 phút"], [45, "45 phút"], [60, "1 giờ"], [90, "1,5 giờ"], [120, "2 giờ"]].map(([m, t]) => `<button class="tg ${m === 60 ? "on" : ""}" data-m="${m}">${t}</button>`).join("")}</div>
+          <div id="gNrows" class="stack"></div>
+          <div class="hint">Nhóm 1 bắt đầu theo ngày giờ ở ô 🟢 Mở bài, các nhóm nối tiếp nhau. Thầy chỉnh giờ từng nhóm được.</div>
+        </div></div>
       <div class="okbox" id="gSum"></div>
       <div class="note">Chỉ lượt nói <b>trong khoảng thời gian này</b> mới được tính. Làm nhiều lần lấy điểm cao nhất. <b>Hết hạn mà không làm = 0 điểm.</b></div>
       <button class="btn full" id="gGo">📌 Giao bài</button></div>
@@ -127,13 +134,30 @@
     document.querySelectorAll("#gP .tg").forEach(b => b.onclick = () => { const p = b.dataset.p; phans.has(p) ? phans.delete(p) : phans.add(p); b.classList.toggle("on", phans.has(p)); });
     const layS = () => new Date($("gSd").value + "T" + $("gSh").value), layE = () => new Date($("gEd").value + "T" + $("gEh").value);
     const datGio = (id, d) => { const sel = $(id); const h = toH(d); if (![...sel.options].some(o => o.value === h)) sel.insertAdjacentHTML("afterbegin", `<option>${h}</option>`); sel.value = h; };
-    const tomTat = () => { const a = layS(), b = layE(); $("gSum").className = (isNaN(a) || isNaN(b) || b <= a) ? "err" : "okbox";
+    let soNhom = 1, phut = 60, nhomGio = [];
+    const siSo = () => { const l = L.find(x => chon.has(x.lop)); return chon.size === 1 && l ? l.siSo : 0; };
+    const sttNhom = j => { const n = siSo(); if (!n) return ""; const per = Math.ceil(n / soNhom), a = j * per + 1, b = Math.min((j + 1) * per, n); return a > n ? "" : ` · STT ${a}–${b} (${b - a + 1} em)`; };
+    const optGio = v => (GIO.includes(v) ? GIO : [v, ...GIO]).map(h => `<option ${h === v ? "selected" : ""}>${h}</option>`).join("");
+    const taoNhom = () => { const s = layS(); if (isNaN(s)) return; nhomGio = [];
+      for (let j = 0; j < soNhom; j++) { const a = new Date(s.getTime() + j * phut * 60e3), b = new Date(a.getTime() + phut * 60e3); nhomGio.push({ s: toH(a), e: toH(b) }); } veNhom(); };
+    const veNhom = () => { $("gNrows").innerHTML = nhomGio.map((g, j) => `<div style="border:1px dashed var(--line);border-radius:12px;padding:8px 10px"><div style="margin-bottom:6px"><b>Nhóm ${j + 1}</b> <span class="hint">${sttNhom(j).replace(/^ · /, "")}</span></div><div style="display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center"><select data-ns="${j}">${optGio(g.s)}</select><span>→</span><select data-ne="${j}">${optGio(g.e)}</select></div></div>`).join("");
+      $("gNrows").querySelectorAll("[data-ns]").forEach(x => x.onchange = () => { nhomGio[+x.dataset.ns].s = x.value; tomTat(); });
+      $("gNrows").querySelectorAll("[data-ne]").forEach(x => x.onchange = () => { nhomGio[+x.dataset.ne].e = x.value; tomTat(); }); tomTat(); };
+    const msNhom = () => nhomGio.map(g => { const a = new Date($("gSd").value + "T" + g.s), b = new Date($("gSd").value + "T" + g.e); if (b <= a) b.setDate(b.getDate() + 1); return { batDau: a.getTime(), ketThuc: b.getTime() }; });
+    document.querySelectorAll("#gN .tg").forEach(b => b.onclick = () => { soNhom = +b.dataset.n; document.querySelectorAll("#gN .tg").forEach(x => x.classList.toggle("on", x === b));
+      $("gNbox").style.display = soNhom > 1 ? "" : "none"; $("gEbox").style.display = soNhom > 1 ? "none" : ""; if (soNhom > 1) taoNhom(); else tomTat(); });
+    document.querySelectorAll("#gNbox [data-m]").forEach(b => b.onclick = () => { phut = +b.dataset.m; document.querySelectorAll("#gNbox [data-m]").forEach(x => x.classList.toggle("on", x === b)); taoNhom(); });
+    const tomTat = () => {
+      if (soNhom > 1) { const ms = msNhom(), bad = ms.some(x => !(x.ketThuc > x.batDau)) || isNaN(layS());
+        $("gSum").className = bad ? "err" : "okbox";
+        $("gSum").innerHTML = bad ? "Chọn đủ ngày giờ cho các nhóm." : `Ngày <b>${$("gSd").value.split("-").reverse().join("/")}</b> · chia ${soNhom} nhóm theo STT:<br>` + ms.map((x, j) => `Nhóm ${j + 1}${sttNhom(j)}: <b>${toH(new Date(x.batDau))} → ${toH(new Date(x.ketThuc))}</b>`).join("<br>") + (chon.size > 1 ? "<br><span class='hint'>Mỗi lớp được chia nhóm riêng theo STT của lớp đó.</span>" : "");
+        return; } const a = layS(), b = layE(); $("gSum").className = (isNaN(a) || isNaN(b) || b <= a) ? "err" : "okbox";
       $("gSum").innerHTML = (isNaN(a) || isNaN(b)) ? "Chọn đủ ngày và giờ." : b <= a ? "Giờ đóng phải sau giờ mở." : `Mở: <b>${fmtT(a)}</b><br>Đóng: <b>${fmtT(b)}</b> · học sinh có ${conLai(b - a)} để làm`; };
-    ["gSd", "gSh", "gEd", "gEh"].forEach(id => $(id).onchange = tomTat);
+    ["gSd", "gSh", "gEd", "gEh"].forEach(id => $(id).onchange = () => { if (soNhom > 1 && (id === "gSd" || id === "gSh")) taoNhom(); else tomTat(); });
     document.querySelectorAll("[data-sn]").forEach(b => b.onclick = () => {
       const d = new Date(); if (b.dataset.sn === "now") { $("gSd").value = toD(d); datGio("#gSh", d); }
       else { d.setDate(d.getDate() + +b.dataset.sn); $("gSd").value = toD(d); if (b.dataset.sn === "1") $("gSh").value = "07:00"; }
-      tomTat(); });
+      if (soNhom > 1) taoNhom(); else tomTat(); });
     document.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { const s = layS(); if (isNaN(s)) return; s.setDate(s.getDate() + +b.dataset.d); $("gEd").value = toD(s); $("gEh").value = "21:00"; tomTat(); });
     tomTat();
     $("gRf").onclick = () => taiDS();
@@ -141,10 +165,12 @@
       const bd = layS().getTime(), kt = layE().getTime();
       if (!chon.size) return toast("Chọn ít nhất 1 lớp");
       if (!phans.size) return toast("Chọn ít nhất 1 phần bài");
-      if (!(kt > bd)) return toast("Thời gian kết thúc phải sau bắt đầu");
+      const nh = soNhom > 1 ? msNhom() : null;
+      if (nh) { if (nh.some(x => !(x.ketThuc > x.batDau))) return toast("Giờ kết thúc mỗi nhóm phải sau giờ bắt đầu"); }
+      else if (!(kt > bd)) return toast("Thời gian kết thúc phải sau bắt đầu");
       dangCho("gGo", "Đang giao bài…");
       try {
-        const ds = await api("giaoBai", S.mk, { lops: [...chon], unit: +$("gU").value, phans: ["read", "interview", "long"].filter(p => phans.has(p)), batDau: bd, ketThuc: kt });
+        const ds = await api("giaoBai", S.mk, { lops: [...chon], unit: +$("gU").value, phans: ["read", "interview", "long"].filter(p => phans.has(p)), batDau: bd, ketThuc: kt, nhoms: nh });
         toast("✔ Đã giao bài cho " + [...chon].join(", ")); veList(ds);
       } catch (e) { toast(loi(e)); }
       const b = $("gGo"); if (b) { b.disabled = false; b.textContent = "📌 Giao bài"; }
@@ -163,7 +189,7 @@
       const tu = k && S.gv.units[k] ? S.gv.units[k][g.unit - 1] : "";
       return `<div class="card" style="border-left:6px solid ${st.c}"><div class="row" style="justify-content:space-between"><b style="font-family:var(--fd);font-size:17px">${esc(g.lop)} · Unit ${g.unit}${tu ? " – " + esc(tu) : ""}</b><span class="gbp gb-${st.k}" style="margin:0">${st.k === "open" ? "Đang mở" : st.k === "wait" ? "Sắp mở" : "Đã kết thúc"}</span></div>
         <div class="hint">${g.phans.map(p => TEN[p]).join(" · ")}</div>
-        <div class="hint">${fmtT(g.batDau)} → ${fmtT(g.ketThuc)}</div>
+        ${g.nhom ? `<div class="hint"><b>👥 Nhóm ${g.nhom}</b> · STT ${g.tu}–${g.den >= 999 ? "cuối" : g.den}</div>` : ""}<div class="hint">${fmtT(g.batDau)} → ${fmtT(g.ketThuc)}</div>
         <div style="margin:6px 0"><b>${g.xong}/${g.siSo}</b> em đã làm đủ</div>
         <div class="row"><button class="btn sm" data-x="${esc(g.id)}">📊 Xem điểm</button><button class="btn red sm" data-del="${esc(g.id)}">🗑️ Xóa</button></div></div>`;
     }).join("")}</div>`;
