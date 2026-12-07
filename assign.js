@@ -191,9 +191,17 @@
         <div class="hint">${g.phans.map(p => TEN[p]).join(" · ")}</div>
         ${g.nhom ? `<div class="hint"><b>👥 Nhóm ${g.nhom}</b> · STT ${g.tu}–${g.den >= 999 ? "cuối" : g.den}</div>` : ""}<div class="hint">${fmtT(g.batDau)} → ${fmtT(g.ketThuc)}</div>
         <div style="margin:6px 0"><b>${g.xong}/${g.siSo}</b> em đã làm đủ</div>
-        <div class="row"><button class="btn sm" data-x="${esc(g.id)}">📊 Xem điểm</button><button class="btn red sm" data-del="${esc(g.id)}">🗑️ Xóa</button></div></div>`;
+        <div class="row"><button class="btn sm" data-x="${esc(g.id)}">📊 Xem điểm</button><button class="btn soft sm" data-gh="${esc(g.id)}">⏰ Gia hạn</button><button class="btn red sm" data-del="${esc(g.id)}">🗑️ Xóa</button></div>
+        <div class="ghbox" data-ghb="${esc(g.id)}" style="display:none;margin-top:8px"><div class="hint" style="margin-bottom:6px">Thêm giờ từ ${now > g.ketThuc ? "bây giờ" : "hạn hiện tại"}:</div>${[[15, "+15 phút"], [30, "+30 phút"], [60, "+1 giờ"], [120, "+2 giờ"], [1440, "+1 ngày"]].map(([m, t]) => `<button class="tg" data-ghm="${m}" data-gid="${esc(g.id)}">${t}</button>`).join("")}</div></div>`;
     }).join("")}</div>`;
     box.querySelectorAll("[data-x]").forEach(b => b.onclick = () => xemDiem(b.dataset.x));
+    box.querySelectorAll("[data-gh]").forEach(b => b.onclick = () => { const x = box.querySelector(`[data-ghb="${b.dataset.gh}"]`); x.style.display = x.style.display === "none" ? "" : "none"; });
+    box.querySelectorAll("[data-ghm]").forEach(b => b.onclick = async () => {
+      const g = ds.find(x => x.id === b.dataset.gid); if (!g) return;
+      const kt = Math.max(g.ketThuc, Date.now()) + (+b.dataset.ghm) * 60e3;
+      b.disabled = true; b.textContent = "…";
+      try { veList(await api("giaHan", S.mk, g.id, kt)); toast("✔ Đã gia hạn" + (g.nhom ? " nhóm " + g.nhom : "") + " đến " + fmtT(kt)); } catch (e) { toast(loi(e)); b.disabled = false; }
+    });
     box.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
       if (!confirm("Xóa bài giao này? (Điểm luyện của học sinh vẫn giữ trong Google Sheet)")) return;
       try { veList(await api("xoaGiaoBai", S.mk, b.dataset.del)); toast("Đã xóa"); } catch (e) { toast(loi(e)); }
