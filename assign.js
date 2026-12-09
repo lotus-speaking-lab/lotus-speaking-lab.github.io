@@ -32,7 +32,9 @@
   /* ---------- Gọi máy chủ: giữ danh sách bài giao ---------- */
   const _api = api;
   api = async function (fn, ...args) {
-    const d = await _api(fn, ...args);
+    const d = fn === "chamBai"
+      ? await Promise.race([_api(fn, ...args), new Promise((_, no) => setTimeout(() => no(new Error("AI đang đông, chấm hơi lâu. Em chờ 1–2 phút rồi bấm nộp lại nhé (bài nộp lại không bị trừ điểm).")), 100000))])
+      : await _api(fn, ...args);
     if (fn === "dangNhapHS" && d) S.baiGiao = d.baiGiao || [];
     if (fn === "chamBai") _api("baiGiaoHS", S.ma, S.pin).then(b => { S.baiGiao = b || []; }).catch(() => {});
     return d;
