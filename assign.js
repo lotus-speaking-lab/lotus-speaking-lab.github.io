@@ -119,6 +119,8 @@
         <div id="gN">${[1, 2, 3, 4].map(n => `<button class="tg ${n === 1 ? "on" : ""}" data-n="${n}">${n === 1 ? "Cả lớp cùng giờ" : n + " nhóm"}</button>`).join("")}</div>
         <div id="gNbox" style="display:none" class="stack">
           <div><span class="hint">Mỗi nhóm làm trong: </span>${[[30, "30 phút"], [45, "45 phút"], [60, "1 giờ"], [90, "1,5 giờ"], [120, "2 giờ"]].map(([m, t]) => `<button class="tg ${m === 60 ? "on" : ""}" data-m="${m}">${t}</button>`).join("")}</div>
+          <div><span class="hint">Làm cùng lúc: </span><button class="tg on" data-c="1">1 nhóm</button><button class="tg" data-c="2">2 nhóm</button></div>
+          <button class="btn soft sm" id="gXv" type="button">🔄 Mỗi nhóm 1 phần (Read → Interview → Long)</button>
           <div id="gNrows" class="stack"></div>
           <div class="hint">Nhóm 1 bắt đầu theo ngày giờ ở ô 🟢 Mở bài, các nhóm nối tiếp nhau. Thầy chỉnh giờ từng nhóm được.</div>
         </div></div>
@@ -133,26 +135,32 @@
     };
     veUnit();
     document.querySelectorAll("#gL .tg").forEach(b => b.onclick = () => { const l = b.dataset.l; chon.has(l) ? chon.delete(l) : chon.add(l); b.classList.toggle("on", chon.has(l)); veUnit(); });
-    document.querySelectorAll("#gP .tg").forEach(b => b.onclick = () => { const p = b.dataset.p; phans.has(p) ? phans.delete(p) : phans.add(p); b.classList.toggle("on", phans.has(p)); });
+    document.querySelectorAll("#gP .tg").forEach(b => b.onclick = () => { const p = b.dataset.p; phans.has(p) ? phans.delete(p) : phans.add(p); b.classList.toggle("on", phans.has(p)); if (soNhom > 1) tomTat(); });
     const layS = () => new Date($("gSd").value + "T" + $("gSh").value), layE = () => new Date($("gEd").value + "T" + $("gEh").value);
     const datGio = (id, d) => { const sel = $(id); const h = toH(d); if (![...sel.options].some(o => o.value === h)) sel.insertAdjacentHTML("afterbegin", `<option>${h}</option>`); sel.value = h; };
-    let soNhom = 1, phut = 60, nhomGio = [];
+    let soNhom = 1, phut = 60, nhomGio = [], cung = 1;
+    const PN = { "": "Phần đã chọn ở trên", read: "🗣️ Chỉ Read aloud", interview: "💬 Chỉ Interview", long: "🎤 Chỉ Long turn", none: "⛔ Không giao lần này" };
+    const tenP = (p) => p === "none" ? "không giao" : p ? TEN[p] : ["read", "interview", "long"].filter(x => phans.has(x)).map(x => TEN[x]).join(" + ");
     const siSo = () => { const l = L.find(x => chon.has(x.lop)); return chon.size === 1 && l ? l.siSo : 0; };
     const sttNhom = j => { const n = siSo(); if (!n) return ""; const per = Math.ceil(n / soNhom), a = j * per + 1, b = Math.min((j + 1) * per, n); return a > n ? "" : ` · STT ${a}–${b} (${b - a + 1} em)`; };
     const optGio = v => (GIO.includes(v) ? GIO : [v, ...GIO]).map(h => `<option ${h === v ? "selected" : ""}>${h}</option>`).join("");
     const taoNhom = () => { const s = layS(); if (isNaN(s)) return; nhomGio = [];
-      for (let j = 0; j < soNhom; j++) { const a = new Date(s.getTime() + j * phut * 60e3), b = new Date(a.getTime() + phut * 60e3); nhomGio.push({ s: toH(a), e: toH(b) }); } veNhom(); };
-    const veNhom = () => { $("gNrows").innerHTML = nhomGio.map((g, j) => `<div style="border:1px dashed var(--line);border-radius:12px;padding:8px 10px"><div style="margin-bottom:6px"><b>Nhóm ${j + 1}</b> <span class="hint">${sttNhom(j).replace(/^ · /, "")}</span></div><div style="display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center"><select data-ns="${j}">${optGio(g.s)}</select><span>→</span><select data-ne="${j}">${optGio(g.e)}</select></div></div>`).join("");
+      const cu = nhomGio; nhomGio = [];
+      for (let j = 0; j < soNhom; j++) { const a = new Date(s.getTime() + Math.floor(j / cung) * phut * 60e3), b = new Date(a.getTime() + phut * 60e3); nhomGio.push({ s: toH(a), e: toH(b), p: (cu[j] && cu[j].p) || "" }); } veNhom(); };
+    const veNhom = () => { $("gNrows").innerHTML = nhomGio.map((g, j) => `<div style="border:1px dashed var(--line);border-radius:12px;padding:8px 10px"><div style="margin-bottom:6px"><b>Nhóm ${j + 1}</b> <span class="hint">${sttNhom(j).replace(/^ · /, "")}</span></div><div style="display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center"><select data-ns="${j}">${optGio(g.s)}</select><span>→</span><select data-ne="${j}">${optGio(g.e)}</select></div><select data-np="${j}" style="margin-top:6px">${Object.keys(PN).map(k => `<option value="${k}" ${k === g.p ? "selected" : ""}>${PN[k]}</option>`).join("")}</select></div>`).join("");
+      $("gNrows").querySelectorAll("[data-np]").forEach(x => x.onchange = () => { nhomGio[+x.dataset.np].p = x.value; tomTat(); });
       $("gNrows").querySelectorAll("[data-ns]").forEach(x => x.onchange = () => { nhomGio[+x.dataset.ns].s = x.value; tomTat(); });
       $("gNrows").querySelectorAll("[data-ne]").forEach(x => x.onchange = () => { nhomGio[+x.dataset.ne].e = x.value; tomTat(); }); tomTat(); };
-    const msNhom = () => nhomGio.map(g => { const a = new Date($("gSd").value + "T" + g.s), b = new Date($("gSd").value + "T" + g.e); if (b <= a) b.setDate(b.getDate() + 1); return { batDau: a.getTime(), ketThuc: b.getTime() }; });
+    const msNhom = () => nhomGio.map(g => { const a = new Date($("gSd").value + "T" + g.s), b = new Date($("gSd").value + "T" + g.e); if (b <= a) b.setDate(b.getDate() + 1); return { batDau: a.getTime(), ketThuc: b.getTime(), phans: g.p && g.p !== "none" ? [g.p] : null, bo: g.p === "none" }; });
     document.querySelectorAll("#gN .tg").forEach(b => b.onclick = () => { soNhom = +b.dataset.n; document.querySelectorAll("#gN .tg").forEach(x => x.classList.toggle("on", x === b));
       $("gNbox").style.display = soNhom > 1 ? "" : "none"; $("gEbox").style.display = soNhom > 1 ? "none" : ""; if (soNhom > 1) taoNhom(); else tomTat(); });
+    document.querySelectorAll("#gNbox [data-c]").forEach(b => b.onclick = () => { cung = +b.dataset.c; document.querySelectorAll("#gNbox [data-c]").forEach(x => x.classList.toggle("on", x === b)); taoNhom(); });
+    $("gXv").onclick = () => { nhomGio.forEach((g, j) => g.p = ["read", "interview", "long"][j % 3]); veNhom(); toast("Mỗi nhóm 1 phần: Read → Interview → Long turn"); };
     document.querySelectorAll("#gNbox [data-m]").forEach(b => b.onclick = () => { phut = +b.dataset.m; document.querySelectorAll("#gNbox [data-m]").forEach(x => x.classList.toggle("on", x === b)); taoNhom(); });
     const tomTat = () => {
       if (soNhom > 1) { const ms = msNhom(), bad = ms.some(x => !(x.ketThuc > x.batDau)) || isNaN(layS());
         $("gSum").className = bad ? "err" : "okbox";
-        $("gSum").innerHTML = bad ? "Chọn đủ ngày giờ cho các nhóm." : `Ngày <b>${$("gSd").value.split("-").reverse().join("/")}</b> · chia ${soNhom} nhóm theo STT:<br>` + ms.map((x, j) => `Nhóm ${j + 1}${sttNhom(j)}: <b>${toH(new Date(x.batDau))} → ${toH(new Date(x.ketThuc))}</b>`).join("<br>") + (chon.size > 1 ? "<br><span class='hint'>Mỗi lớp được chia nhóm riêng theo STT của lớp đó.</span>" : "");
+        $("gSum").innerHTML = bad ? "Chọn đủ ngày giờ cho các nhóm." : `Ngày <b>${$("gSd").value.split("-").reverse().join("/")}</b> · chia ${soNhom} nhóm theo STT:<br>` + ms.map((x, j) => x.bo ? `<s>Nhóm ${j + 1}${sttNhom(j)}</s>: <b>không giao lần này</b>` : `Nhóm ${j + 1}${sttNhom(j)}: <b>${toH(new Date(x.batDau))} → ${toH(new Date(x.ketThuc))}</b> · ${tenP(nhomGio[j].p)}`).join("<br>") + (chon.size > 1 ? "<br><span class='hint'>Mỗi lớp được chia nhóm riêng theo STT của lớp đó.</span>" : "");
         return; } const a = layS(), b = layE(); $("gSum").className = (isNaN(a) || isNaN(b) || b <= a) ? "err" : "okbox";
       $("gSum").innerHTML = (isNaN(a) || isNaN(b)) ? "Chọn đủ ngày và giờ." : b <= a ? "Giờ đóng phải sau giờ mở." : `Mở: <b>${fmtT(a)}</b><br>Đóng: <b>${fmtT(b)}</b> · học sinh có ${conLai(b - a)} để làm`; };
     ["gSd", "gSh", "gEd", "gEh"].forEach(id => $(id).onchange = () => { if (soNhom > 1 && (id === "gSd" || id === "gSh")) taoNhom(); else tomTat(); });
@@ -166,9 +174,10 @@
     $("gGo").onclick = async () => {
       const bd = layS().getTime(), kt = layE().getTime();
       if (!chon.size) return toast("Chọn ít nhất 1 lớp");
-      if (!phans.size) return toast("Chọn ít nhất 1 phần bài");
       const nh = soNhom > 1 ? msNhom() : null;
-      if (nh) { if (nh.some(x => !(x.ketThuc > x.batDau))) return toast("Giờ kết thúc mỗi nhóm phải sau giờ bắt đầu"); }
+      if (!phans.size && (!nh || nh.some(x => !x.bo && !x.phans))) return toast("Chọn ít nhất 1 phần bài");
+      if (nh && nh.every(x => x.bo)) return toast("Chưa có nhóm nào được giao");
+      if (nh) { if (nh.some(x => !x.bo && !(x.ketThuc > x.batDau))) return toast("Giờ kết thúc mỗi nhóm phải sau giờ bắt đầu"); }
       else if (!(kt > bd)) return toast("Thời gian kết thúc phải sau bắt đầu");
       dangCho("gGo", "Đang giao bài…");
       try {
